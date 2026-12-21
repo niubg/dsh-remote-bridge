@@ -1,7 +1,7 @@
 {
   "name": "harness-pocket-remote",
   "description": "Phone-to-desktop remote bridge for DeepSeek Harness: fixed-port TCP forwarder to the desktop webserver, QR pairing page, and one-command Tailscale setup (serve/funnel). Agent tools included.",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "author": "niubinggang",
   "license": "MIT",
   "type": "module",

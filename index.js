@@ -128,20 +128,27 @@ function mintAuthenticatedUrl(ctx, baseUrl) {
   return hit?.url ?? null
 }
 
-/** 栅栏探测。0.2.x requestRejection（undefined=放行）；0.3.x admit
- * （{peer}=放行；rejection 401=放行未登录、403=拒绝）。探测不带 cookie，401 是预期。 */
+/** 栅栏探测。0.2.x requestRejection（undefined=放行）；0.3.x admit 会内部触碰
+ * connection.authentication 子服务（未注入即抛 guard 错），改用两版都有的
+ * trustedHosts 纯字段自行匹配：loopback 恒放行；条目带端口则精确匹配，
+ * 不带端口匹配任意端口（与 DSH 栅栏语义一致）。探测不带 cookie，
+ * 命中即「已放行待登录」。 */
 function probeFence(ctx, host) {
   try {
     if (typeof ctx.connection?.requestRejection === 'function') {
       const rejection = ctx.connection.requestRejection({ headers: { host } })
       return rejection === undefined ? 'allow' : rejection === 401 ? 'allow-unauth' : 'deny'
     }
-    if (typeof ctx.connection?.admit === 'function') {
-      const admission = ctx.connection.admit({ headers: { host } })
-      if (admission?.peer) return 'allow'
-      return admission?.rejection === 401 ? 'allow-unauth' : 'deny'
-    }
-    return 'unknown'
+    const hosts = Array.isArray(ctx.connection?.trustedHosts) ? ctx.connection.trustedHosts : null
+    if (hosts === null) return 'unknown'
+    const h = String(host).toLowerCase()
+    if (isLoopbackHost(h)) return 'allow'
+    const bare = h.replace(/:\d+$/, '')
+    const hit = hosts.some((entry) => {
+      const s = String(entry).toLowerCase().trim()
+      return s.includes(':') ? s === h : s === bare
+    })
+    return hit ? 'allow-unauth' : 'deny'
   } catch (error) {
     return 'error:' + (error instanceof Error ? error.message : String(error))
   }
