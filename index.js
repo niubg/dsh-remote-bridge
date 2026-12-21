@@ -196,7 +196,14 @@ function buildPairingResponse(ctx, cfg, listen, audit) {
       ?? `http://${listen.listenAddress}:${cfg.listenPort}`
     const mint = mintMobileUrl(ctx, publicBase)
     const qrSvg = mint.url === null ? null : makeQrSvg(mint.url.toString())
-    const html = pairingPage({ cfg, listen, mint, audit, dshPort, qrSvg })
+    // LAN 备用入口：同一 token 换到局域网 authority（家里同 WiFi 时快一个数量级）
+    let lanUrl = null
+    if (mint.url !== null) {
+      const token = mint.url.searchParams.get('token')
+      const lanIp = detectLanAddress()
+      if (token && lanIp !== '127.0.0.1') lanUrl = `http://${lanIp}:${listen.port ?? cfg.listenPort}/?token=${token}`
+    }
+    const html = pairingPage({ cfg, listen, mint, audit, dshPort, qrSvg, lanUrl })
     return { status: 200, type: 'text/html; charset=utf-8', body: html }
   }
 }
@@ -409,13 +416,16 @@ function conflictOwner(port) {
 
 /** 配对页：零脚本、可选中复制的地址与诊断信息。 */
 function pairingPage(state) {
-  const { cfg, listen, mint, audit, qrSvg } = state
+  const { cfg, listen, mint, audit, qrSvg, lanUrl } = state
   const esc = (text) => String(text)
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;')
   const mobile = mint.url === null
     ? `<p class="bad">铸 token 失败：${esc(mint.mintError ?? '未知错误')}</p>`
     : `<p class="url" title="手机浏览器打开这个地址">${esc(mint.url.toString())}</p>`
+  const lanView = lanUrl
+    ? `<p class="hint">同 WiFi 备用入口（更快，走局域网）：<span class="url" style="padding:2px 8px">${esc(lanUrl)}</span></p>`
+    : ''
   const fenceView = (() => {
     if (mint.url === null) return ''
     if (mint.fence === 'allow' || mint.fence === 'allow-unauth') {
@@ -483,6 +493,7 @@ function pairingPage(state) {
     <h2>1 · 手机打开的地址</h2>
     ${qrSvg === null ? '' : `<div class="qr" title="手机扫码直达（地址已含令牌）">${qrSvg}</div><p class="hint" style="text-align:center;margin-top:0">↑ 手机扫码直达，无需复制粘贴</p>`}
     ${mobile}
+    ${lanView}
     <p class="hint">本机入口固定为 <code>http://127.0.0.1:${esc(String(cfg.listenPort))}/pair</code>（与 Harness 端口无关）。</p>
     ${fenceView}
   </section>
