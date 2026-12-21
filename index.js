@@ -115,27 +115,49 @@ function fenceSnippet(authority) {
 }
 
 /** 手机打开的完整地址：铸 token + 校验栅栏是否放行该 authority。 */
+/** 铸带启动 token 的手机地址。0.2.x 走 connection.authenticatedUrl；
+ * 0.3.x 该 API 迁到 dsh-host-authentication-token 包，经 webserver/entry-url 收集事件
+ * 暴露（token 插件的监听器会把带 token 的完整地址 push 进 entries）。 */
+function mintAuthenticatedUrl(ctx, baseUrl) {
+  if (typeof ctx.connection?.authenticatedUrl === 'function') {
+    return ctx.connection.authenticatedUrl(baseUrl)
+  }
+  const entries = []
+  ctx.emit('webserver/entry-url', baseUrl, entries)
+  const hit = entries.find((e) => typeof e?.url === 'string' && /[?&]token=/.test(e.url))
+  return hit?.url ?? null
+}
+
+/** 栅栏探测。0.2.x requestRejection（undefined=放行）；0.3.x admit
+ * （{peer}=放行；rejection 401=放行未登录、403=拒绝）。探测不带 cookie，401 是预期。 */
+function probeFence(ctx, host) {
+  try {
+    if (typeof ctx.connection?.requestRejection === 'function') {
+      const rejection = ctx.connection.requestRejection({ headers: { host } })
+      return rejection === undefined ? 'allow' : rejection === 401 ? 'allow-unauth' : 'deny'
+    }
+    if (typeof ctx.connection?.admit === 'function') {
+      const admission = ctx.connection.admit({ headers: { host } })
+      if (admission?.peer) return 'allow'
+      return admission?.rejection === 401 ? 'allow-unauth' : 'deny'
+    }
+    return 'unknown'
+  } catch (error) {
+    return 'error:' + (error instanceof Error ? error.message : String(error))
+  }
+}
+
 function mintMobileUrl(ctx, baseUrl) {
   let url = null
   let mintError = null
   try {
-    url = new URL(ctx.connection.authenticatedUrl(baseUrl))
+    const minted = mintAuthenticatedUrl(ctx, baseUrl)
+    if (minted) url = new URL(minted)
+    else mintError = 'webserver/entry-url 未产出带 token 的地址（host-authentication-token 插件未挂载？）'
   } catch (error) {
     mintError = error instanceof Error ? error.message : String(error)
   }
-  let fence = null
-  if (url !== null) {
-    try {
-      const rejection = ctx.connection.requestRejection({ headers: { host: url.host } })
-      // 语义：403 = 栅栏拒绝（Host/Origin 不在白名单）；401 = 已放行、只是没登录；
-      // undefined = 放行。配对页的探测请求本来就不带 cookie，401 是预期结果。
-      fence = rejection === undefined
-        ? 'allow'
-        : rejection === 401 ? 'allow-unauth' : 'deny'
-    } catch (error) {
-      fence = 'error:' + (error instanceof Error ? error.message : String(error))
-    }
-  }
+  const fence = url === null ? null : probeFence(ctx, url.host)
   return { url, mintError, fence }
 }
 
