@@ -16,9 +16,9 @@
       "homepage": "https://github.com/niubg/dsh-remote-bridge#readme",
       "versions": [
         {
-          "version": "1.5.1",
-          "publishTimestamp": 1797849457,
-          "source": { "type": "git", "url": "https://github.com/niubg/dsh-remote-bridge.git", "commit": "5f29bda33bdb7848aa16ef999252387e55d9df99" },
+          "version": "1.5.2",
+          "publishTimestamp": 1797849611,
+          "source": { "type": "git", "url": "https://github.com/niubg/dsh-remote-bridge.git", "commit": "6dcf1e6a018facd0d1f2ef0424d76e326f048796" },
           "engines": { "dsh": ">=0.2.2-rc.2" }
         }
       ]
