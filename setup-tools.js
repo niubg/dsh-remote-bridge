@@ -241,6 +241,11 @@ export async function runStep(step, cfg, listen) {
       text += `\n# remote-bridge：转发器绑定与手机地址（覆盖 bundle 层完整 config）\n- id: remote-bridge\n  name: '@local/remote-bridge'\n  config:\n    enabled: true\n    listenPort: ${cfg.listenPort}\n    bindAddress: '0.0.0.0'\n    publicBaseUrl: 'https://${fqdn}'\n`
       changed.push('新增 remote-bridge 行（端口/绑定/手机地址）')
     }
+    // DSH 0.3.0 起 cookie 有效期迁到 host-authentication-token 插件（connection 行同名键失效）
+    if (!text.includes('id: authentication-token')) {
+      text += `\n# DSH 0.3.0+：cookie 十年有效期在 token 插件行配置（connection 行的键仅旧版生效）\n- id: authentication-token\n  name: '@deepseek-ai/dsh-host-authentication-token'\n  config:\n    cookieMaxAgeDays: 3650\n`
+      changed.push('新增 authentication-token 行（cookie 3650，0.3.0+ 生效）')
+    }
     if (changed.length === 0) return say(['✓ profile 配置已就绪（无需改动）。下一步: cert'])
     writeFileSync(profilePath, text)
     return say([`✓ 已写入 profile 配置（${changed.join('；')}），自动备份为 ${backupPath}。配置经 HMR/重启生效。下一步: cert`])
